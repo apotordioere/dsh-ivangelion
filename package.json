@@ -1,8 +1,8 @@
 {
-  "name": "dsh-ivan-pet-desktop",
+  "name": "dsh-ivangelion",
   "version": "0.1.0",
   "private": true,
-  "description": "Ivan 桌宠（桌面常驻版）：独立透明置顶窗口，DSH 最小化也在；跟随会话状态换动作，任务完成弹提示",
+  "description": "Ivangelion：Ivan 的记忆、人格、桌宠与主动消息插件",
   "type": "module",
   "main": "./index.js",
   "license": "MIT",
@@ -11,17 +11,23 @@
     "dsh",
     "deepseek-harness",
     "plugin",
+    "ivangelion",
+    "memory",
     "desktop-pet",
+    "personality",
     "wpf",
     "powershell"
   ],
   "exports": {
     ".": "./index.js",
+    "./client": "./client/client.js",
     "./pet/pet.ps1": "./pet/pet.ps1",
     "./pet/assets/*.png": "./pet/assets/*.png"
   },
   "files": [
     "index.js",
+    "client",
+    "src",
     "cordis.patch.yml",
     "pet",
     "README.md",
@@ -30,6 +36,10 @@
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [],
+      "platform": "web"
     }
   },
   "engines": {
