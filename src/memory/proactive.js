@@ -228,17 +228,49 @@ export function enqueueProactiveMessage(payload) {
   return true
 }
 
-/** 桌宠轮询时查看队首；隐藏或忙碌时不消费 */
-export function peekProactiveMessage() {
-  const first = readQueue()[0]
-  return typeof first === 'string' ? first : first?.text ?? null
+/**
+ * 他自己过日子产生的消息：带一个 activity，桌宠据此换动作。
+ * text 已经是成品句子（life.js 拿真数据拼好的），这里不再改写。
+ */
+export function enqueueLifeMessage({ text, activity } = {}) {
+  if (!text) return false
+  const q = readQueue()
+  q.push({
+    text: String(text),
+    activity: typeof activity === 'string' ? activity : null,
+    at: new Date().toISOString(),
+  })
+  writeQueue(q)
+  return true
 }
 
-/** 桌宠轮询时取走最早的一条（取走即删除） */
-export function takeProactiveMessage() {
+/** 只读队首，不消费；连动作一起给 */
+export function peekProactive() {
+  const first = readQueue()[0]
+  if (!first) return null
+  return typeof first === 'string'
+    ? { text: first, activity: null }
+    : { text: first.text, activity: first.activity ?? null }
+}
+
+/** 取走最早的一条（取走即删除） */
+export function takeProactive() {
   const q = readQueue()
   if (!q.length) return null
   const first = q.shift()
   writeQueue(q)
-  return first?.text ?? null
+  return typeof first === 'string'
+    ? { text: first, activity: null }
+    : { text: first.text, activity: first.activity ?? null }
 }
+
+/** 桌宠轮询时查看队首；隐藏或忙碌时不消费 */
+export function peekProactiveMessage() {
+  return peekProactive()?.text ?? null
+}
+
+/** 桌宠轮询时取走最早的一条（取走即删除） */
+export function takeProactiveMessage() {
+  return takeProactive()?.text ?? null
+}
+

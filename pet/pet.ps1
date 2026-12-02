@@ -67,6 +67,17 @@ $script:LastState = 'idle'
 $script:PatUntil = [DateTime]::MinValue
 $script:Outfit = 'default'
 $script:OutfitFile = Join-Path $script:StateDir 'outfit.json'
+# 他自己会做的事：名字就是贴图文件名，动作期间不接受别的动作抢占。
+$script:ActivityNames = @(
+  'reading', 'reading_look', 'weather', 'yawn',
+  'stretch', 'tail_play', 'wave', 'angry', 'sleepy'
+)
+$script:ActivityName = ''
+$script:ActivityUntil = [DateTime]::MinValue
+$script:NextActivity = [DateTime]::Now.AddSeconds(9)
+$script:SayUntil = [DateTime]::MinValue
+$script:LastSaid = ''
+$script:PeekMiss = 0
 $script:BlinkUntil = [DateTime]::MinValue
 $script:NextBlink = [DateTime]::Now.AddSeconds(4)
 $script:ExprUntil = [DateTime]::MinValue
@@ -89,6 +100,11 @@ $script:SizeFile = Join-Path $script:StateDir 'size.json'
 $script:Aspect = 414 / 220        # 窗口默认长宽比，滚轮缩放时锁死
 $script:MinW = 90
 $script:MaxW = 320
+# 余额牌单独占底部一条，不能压在脚上：窗口高度 = 贴图高度 + 牌子那一条
+$script:BadgeRatio = 0.22
+function Get-WinHeight([double]$w) {
+  return [int][math]::Round(($w * $script:Aspect) + ($w * $script:BadgeRatio))
+}
 
 function Write-Log([string]$m) {
   try {
@@ -125,7 +141,7 @@ $win.Topmost = $true
 $win.ShowInTaskbar = $false
 $win.ResizeMode = [System.Windows.ResizeMode]::NoResize
 $win.Width = $Width
-$win.Height = $Height
+$win.Height = Get-WinHeight $Width
 
 # 上次滚轮调过的大小（存在 size.json 里）
 if (Test-Path $script:SizeFile) {
@@ -133,7 +149,7 @@ if (Test-Path $script:SizeFile) {
     $sz = Get-Content $script:SizeFile -Raw | ConvertFrom-Json
     if ($sz.width -and $sz.width -ge $script:MinW -and $sz.width -le $script:MaxW) {
       $Width = [int]$sz.width
-      $Height = [int][math]::Round($Width * $script:Aspect)
+      $Height = Get-WinHeight $Width
       $win.Width = $Width
       $win.Height = $Height
     }
@@ -142,6 +158,10 @@ if (Test-Path $script:SizeFile) {
 
 $grid = New-Object System.Windows.Controls.Grid
 $grid.Background = [System.Windows.Media.Brushes]::Transparent
+[void]$grid.RowDefinitions.Add((New-Object System.Windows.Controls.RowDefinition))
+$badgeRow = New-Object System.Windows.Controls.RowDefinition
+$badgeRow.Height = [System.Windows.GridLength]::Auto
+[void]$grid.RowDefinitions.Add($badgeRow)
 
 $img = New-Object System.Windows.Controls.Image
 $img.Stretch = [System.Windows.Media.Stretch]::Uniform
@@ -158,6 +178,7 @@ $tg.Children.Add($tilt) | Out-Null
 $tg.Children.Add($move) | Out-Null
 $img.RenderTransform = $tg
 
+[System.Windows.Controls.Grid]::SetRow($img, 0)
 $grid.Children.Add($img) | Out-Null
 
 
@@ -203,7 +224,7 @@ $win.Add_MouseWheel({
   if ($w -lt $script:MinW) { $w = $script:MinW }
   if ($w -gt $script:MaxW) { $w = $script:MaxW }
   $win.Width = $w
-  $win.Height = [math]::Round($w * $script:Aspect)
+  $win.Height = Get-WinHeight $w
   } catch { }
   Save-Size
   $e.Handled = $true
@@ -507,13 +528,20 @@ function Start-ActionMotion([string]$name) {
   }
   $xTo = 0.0; $angleTo = 0.0; $dur = 0.9
   switch -Regex ($name) {
+    'wave'          { $xTo = 4.4;  $angleTo = 2.8; $dur = 0.5; break }
+    'tail_play'     { $xTo = -3.2; $angleTo = -2.4; $dur = 0.68; break }
+    'reading'       { $xTo = 0.8;  $angleTo = -0.9; $dur = 1.6; break }
+    'reading_look'  { $xTo = 1.8;  $angleTo = 3.4; $dur = 1.1; break }
+    'weather'       { $xTo = 1.2;  $angleTo = -3.6; $dur = 1.3; break }
+    'stretch'       { $xTo = 0.0;  $angleTo = -2.0; $dur = 1.0; break }
+    'yawn'          { $xTo = 0.6;  $angleTo = -2.6; $dur = 1.15; break }
+    'sleepy'        { $xTo = 0.4;  $angleTo = -3.2; $dur = 1.6; break }
+    'angry'         { $xTo = 1.6;  $angleTo = 1.8; $dur = 0.42; break }
+    # 旧名字留着，服装别名表里还在用
     'pose_wave'      { $xTo = 4.0;  $angleTo = 2.6; $dur = 0.55; break }
     'pose_play_tail' { $xTo = -3.0; $angleTo = -2.2; $dur = 0.7; break }
     'pose_lookback'  { $xTo = 2.0;  $angleTo = 4.0; $dur = 0.8; break }
     'pose_stretch'   { $xTo = 0.0;  $angleTo = -1.8; $dur = 1.0; break }
-    'expr_laugh'     { $xTo = 1.5;  $angleTo = 1.5; $dur = 0.45; break }
-    'expr_shy'       { $xTo = -1.2; $angleTo = -2.0; $dur = 0.8; break }
-    'expr_sleepy'    { $xTo = 0.5;  $angleTo = -3.0; $dur = 1.2; break }
     default          { Start-Breathe -KeepKey; return }
   }
   $sway = New-Object System.Windows.Media.Animation.DoubleAnimation
@@ -654,6 +682,9 @@ $bubbleRoot.Children.Add($tailCanvas) | Out-Null
 $toast.Content = $bubbleRoot
 
 function Show-Toast([string]$title, [string]$sub, [int]$seconds = 6) {
+  # 每次先复位成"任务气泡"的字重，Show-Say 会再改成说话的口吻
+  $tbTitle.FontWeight = [System.Windows.FontWeights]::SemiBold
+  $tbTitle.FontSize = 13.5
   $tbTitle.Text = $title
   if ([string]::IsNullOrWhiteSpace($sub)) {
     $tbSub.Visibility = [System.Windows.Visibility]::Collapsed
@@ -704,6 +735,17 @@ function Get-LastDoneTitle {
   } catch { }
   return $null
 }
+# 他自己想说的话：气泡只留口吻，没有"任务"那种标题感
+function Show-Say([string]$text, [int]$seconds = 11) {
+  if ([string]::IsNullOrWhiteSpace($text)) { return }
+  Write-Log "say: $text"
+  $tbSub.Visibility = [System.Windows.Visibility]::Collapsed
+  Show-Toast $text '' $seconds
+  $tbTitle.FontWeight = [System.Windows.FontWeights]::Normal
+  $tbTitle.FontSize = 12.5
+  $script:SayUntil = [DateTime]::Now.AddSeconds($seconds)
+}
+
 function Show-Bubble-TaskDone {
   $line = $script:doneLines | Get-Random
   $name = Get-LastDoneTitle
@@ -752,22 +794,22 @@ function Update-PersonaNames {
 
 # ---------- 碎碎念 ----------
 $script:chatterLines = @(
-  '{u}，水喝了没有。',
-  '屏幕这么亮，眼睛不酸吗。',
-  '别老坐着。',
-  '尾巴压麻了。',
-  '窗外那只鸟又来了，站半天了。',
-  '你这键盘声，比你说话还密。',
-  '……有事就叫我。',
-  '刚才那步其实还能再快点。',
+  '{u}，水。喝了没有。',
+  '唔……屏幕这么亮，你眼睛不酸吗。',
+  '别老坐着。我尾巴都比你动得多。',
+  '刚才翻到一条新闻，想说来着，又忘了。',
+  '外面好像要下雨。你带伞了吗。',
+  '这键盘声，比你说话还密。',
+  '……有事就叫我，我又不走。',
+  '哼，这步其实还能再快点。',
   '我在这儿。',
-  '别熬太晚。',
-  '这块屏看久了会花。',
-  '杯子快碰着我了。',
+  '别熬太晚。真的。',
+  '腰挺直。我说第三遍了。',
+  '冷气开这么低，你手都凉了。',
   '今天还剩多少事，你心里有数吧。',
-  '冷气开太低了。',
-  '腰挺直。',
-  '我不困，是你在打哈欠。'
+  '我不困。是你在打哈欠。',
+  '欸，你刚才是不是笑了一下。',
+  '摸一下头也不会掉块肉吧。'
 )
 $script:chatBroke = @(
   '余额见底了{u}，别乱花。',
@@ -821,8 +863,8 @@ $balPanel.Background = New-Object System.Windows.Media.SolidColorBrush ([System.
 $balPanel.BorderBrush = New-Object System.Windows.Media.SolidColorBrush ([System.Windows.Media.Color]::FromArgb(44, 27, 42, 74))
 $balPanel.BorderThickness = New-Object System.Windows.Thickness 1
 $balPanel.HorizontalAlignment = [System.Windows.HorizontalAlignment]::Center
-$balPanel.VerticalAlignment = [System.Windows.VerticalAlignment]::Bottom
-$balPanel.Margin = New-Object System.Windows.Thickness(0, 0, 0, 3)
+$balPanel.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
+$balPanel.Margin = New-Object System.Windows.Thickness(0, 2, 0, 2)
 $balPanel.Padding = New-Object System.Windows.Thickness(8, 2, 8, 3)
 $balPanel.IsHitTestVisible = $false
 
@@ -847,6 +889,7 @@ $balLine2.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
 $balStack.Children.Add($balLine1) | Out-Null
 $balStack.Children.Add($balLine2) | Out-Null
 $balPanel.Child = $balStack
+[System.Windows.Controls.Grid]::SetRow($balPanel, 1)
 $grid.Children.Add($balPanel) | Out-Null
 
 function Show-Balance($obj) {
@@ -1047,10 +1090,36 @@ $poll.Add_Tick({
       try { Update-Balance $false } catch { }
     }
     try {
-      $r = Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state" -TimeoutSec 1
+      $r = Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state?visible=0" -TimeoutSec 1
       if ($r -and $r.state) {
         $script:LatestState = [string]$r.state
         $script:PollFails = 0
+      }
+      # 他想说的话：先只看一眼，说完再单独取走，免得宿主那边重复说同一句
+      $say = $null; $act = $null
+      if ($r -and $r.proactive) {
+        if ($r.proactive -is [string]) { $say = [string]$r.proactive }
+        elseif ($r.proactive.text) { $say = [string]$r.proactive.text; $act = [string]$r.proactive.activity }
+      }
+      if ($say -and $say -ne $script:LastSaid) {
+        $script:LastSaid = $say
+        $script:PeekMiss = 0
+        try { Show-Say $say } catch { }
+        if ($act -and ($script:ActivityNames -contains $act)) {
+          $script:ActivityName = $act
+          $script:ActivityUntil = [DateTime]::Now.AddSeconds(9)
+          $script:NextActivity = [DateTime]::Now.AddSeconds(34)
+        }
+        try { Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state" -TimeoutSec 1 | Out-Null } catch { }
+      } elseif ($say) {
+        # 已经说过了；宿主没被收走就补一次
+        $script:PeekMiss++
+        if ($script:PeekMiss -gt 2) {
+          $script:PeekMiss = 0
+          try { Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state" -TimeoutSec 1 | Out-Null } catch { }
+        }
+      } else {
+        $script:PeekMiss = 0
       }
     } catch {
       # 单次超时（宿主正忙）就把 base 清掉会漏掉 done 那一帧，所以连续失败才重连
@@ -1132,31 +1201,32 @@ $ui.Add_Tick({
     $show = $st
     if (($st -eq 'idle' -or $st -eq 'speaking') -and [DateTime]::Now -lt $script:PatUntil) { $show = 'pat' }
     if (($st -eq 'idle' -or $st -eq 'speaking') -and [DateTime]::Now -ge $script:PatUntil) {
-      $poseActive = ([DateTime]::Now -lt $script:PoseUntil)
-      $exprActive = ([DateTime]::Now -lt $script:ExprUntil)
       $toastUp = ($script:ToastUntil -ne [DateTime]::MinValue)
-      if (-not $poseActive -and -not $exprActive -and [DateTime]::Now -ge $script:NextExpr) {
-        $script:ExprName = Get-Random -InputObject @('laugh', 'shy', 'sleepy')
-        $script:ExprUntil = [DateTime]::Now.AddMilliseconds(1900)
-        $script:NextExpr = [DateTime]::Now.AddSeconds(18 + (Get-Random -Minimum 0 -Maximum 32))
-        $exprActive = $true
+      $actActive = ([DateTime]::Now -lt $script:ActivityUntil)
+      # 气泡开着的时候不换动作：话说到一半人还在伸懒腰会很怪
+      if (-not $actActive -and -not $toastUp -and [DateTime]::Now -ge $script:NextActivity) {
+        # 按时辰给偏好：早上爱打哈欠，深夜容易犯困，白天翻手机看新闻
+        $h = [DateTime]::Now.Hour
+        $pool = New-Object System.Collections.ArrayList
+        [void]$pool.AddRange(@('reading', 'reading_look', 'weather', 'reading'))
+        if ($h -lt 9) { [void]$pool.AddRange(@('yawn', 'yawn', 'sleepy')) }
+        elseif ($h -ge 22 -or $h -lt 6) { [void]$pool.AddRange(@('sleepy', 'sleepy', 'yawn')) }
+        else { [void]$pool.AddRange(@('stretch', 'tail_play', 'wave', 'yawn')) }
+        # 闹脾气是低频事件，只在闲得久的时候冒一下
+        if ((Get-Random -Maximum 100) -lt 9) { [void]$pool.Add('angry') }
+        $script:ActivityName = Get-Random -InputObject $pool.ToArray()
+        $script:ActivityUntil = [DateTime]::Now.AddMilliseconds(5200 + (Get-Random -Minimum 0 -Maximum 3400))
+        $script:NextActivity = [DateTime]::Now.AddSeconds(14 + (Get-Random -Minimum 0 -Maximum 26))
+        Write-Log "activity: $($script:ActivityName) for $([int]($script:ActivityUntil - [DateTime]::Now).TotalSeconds)s"
+        $actActive = $true
       }
-      if (-not $toastUp -and -not $exprActive -and [DateTime]::Now -ge $script:NextPose) {
-        $script:PoseName = Get-Random -InputObject @('stretch', 'wave', 'lookback', 'play_tail')
-        $script:PoseUntil = [DateTime]::Now.AddMilliseconds(2600 + (Get-Random -Minimum 0 -Maximum 1000))
-        $script:NextPose = [DateTime]::Now.AddSeconds(28 + (Get-Random -Minimum 0 -Maximum 45))
-      }
-      # 动作优先级：姿势 > 表情 > 眨眼；动作期间不让眨眼贴图把动作帧盖掉。
-      $poseActive = ([DateTime]::Now -lt $script:PoseUntil)
-      $exprActive = ([DateTime]::Now -lt $script:ExprUntil)
-      if (-not $poseActive -and -not $exprActive -and [DateTime]::Now -ge $script:NextBlink) {
+      # 动作帧自带眼睛状态，动作期间不叠眨眼
+      if (-not $actActive -and [DateTime]::Now -ge $script:NextBlink) {
         $script:BlinkUntil = [DateTime]::Now.AddMilliseconds(110)
         $script:NextBlink = [DateTime]::Now.AddSeconds(3 + (Get-Random -Minimum 0 -Maximum 35) / 10)
       }
-      if ($poseActive) {
-        $show = 'pose_' + $script:PoseName
-      } elseif ($exprActive) {
-        $show = 'expr_' + $script:ExprName
+      if ($actActive) {
+        $show = $script:ActivityName
       } elseif ([DateTime]::Now -lt $script:BlinkUntil) {
         $show = 'blink'
       }

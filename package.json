@@ -1,20 +1,25 @@
 {
   "name": "dsh-ivangelion",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Ivangelion：Ivan 的记忆、人格、桌宠与主动消息插件",
+  "version": "0.2.0",
+  "description": "Ivangelion：Ivan 的记忆、人格、主动消息，加一只活在桌面上的像素小正太",
   "type": "module",
   "main": "./index.js",
   "license": "MIT",
   "author": "鲍柳涛",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apotordioere/dsh-ivan-pet-desktop.git"
+  },
+  "homepage": "https://github.com/apotordioere/dsh-ivan-pet-desktop#readme",
   "keywords": [
     "dsh",
     "deepseek-harness",
+    "dsh-plugin",
     "plugin",
     "ivangelion",
-    "memory",
     "desktop-pet",
     "personality",
+    "memory",
     "wpf",
     "powershell"
   ],
@@ -31,7 +36,7 @@
     "cordis.patch.yml",
     "pet",
     "README.md",
-    "PERSONA_V2.md",
+    "PERSONA.md",
     "LICENSE"
   ],
   "dsh": {
