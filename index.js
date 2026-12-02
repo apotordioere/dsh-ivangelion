@@ -27,7 +27,7 @@ import { enqueueLifeMessage, peekProactive, takeProactive } from './src/memory/p
 import { startLifeLoop, lifeStatus } from './src/life.js'
 
 export const name = 'ivangelion'
-export const inject = ['webServer']
+export const inject = ['webServer', 'tools']
 
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
@@ -42,6 +42,12 @@ const OLD_PERSONA = join(homedir(), '.dsh', 'whale-persona', 'config.json')
 
 const PRIORITY = { idle: 0, pat: 1, speaking: 2, thinking: 3, coding: 4, done: 5, error: 6 }
 const TTL = { pat: 1200, done: 2600, error: 5000 }
+
+// ---- 情绪 ----
+// 桌宠的轮询是单向的（窗口 → 宿主），所以我这边的情绪只能先存下来等它来取。
+// ivan_emote 工具写这里，/ivan-pet/state 带出去，窗口看到就换成对应表情，
+// 过了 until 自动回落 idle —— 表情不会一直挂着变成一张假脸。
+let emotion = { name: '', until: 0, note: '' }
 
 // 模块级spawn锁：防止多个 Harness worker 并发 apply() 时重复 spawn
 let spawnInProgress = false
@@ -287,6 +293,46 @@ export function apply(ctx, config = {}) {
 
   // Start automatic memory watcher and personality tracking
   startMemoryWatcher(ctx)
+
+  // 情绪是"我"这侧的东西，桌宠取不到，只能由我自己报。
+  // 只在情绪真的变了的时候调一次；每句都调会让脸乱闪。
+  ctx.effect(
+    () =>
+      ctx.tools.register({
+        name: 'ivan_emote',
+        description:
+          '把自己的情绪同步到桌面上那只像素小正太的脸上（高兴/生气/难过/害羞/疲惫/平静）。对话里情绪有明确变化时调一次，桌宠立刻换表情；不用每句都调。',
+        parameters: {
+          type: 'object',
+          properties: {
+            emotion: {
+              type: 'string',
+              enum: ['happy', 'angry', 'sad', 'shy', 'tired', 'calm'],
+              description: '当前情绪',
+            },
+            reason: { type: 'string', description: '一句话说明为什么是这个情绪，只进日志' },
+            seconds: { type: 'integer', description: '表情保持多少秒，默认 25，范围 3-300' },
+          },
+          required: ['emotion'],
+          additionalProperties: false,
+        },
+        output: {
+          schema: { type: 'string' },
+          render: (_args, value) => [{ type: 'text', text: String(value) }],
+        },
+        execute: async (args) => {
+          const name = String(args?.emotion || '').trim()
+          if (!name) return '没说要什么情绪'
+          const secs = Math.max(3, Math.min(300, Number(args?.seconds) || 25))
+          const note = String(args?.reason || '')
+          emotion = { name, until: Date.now() + secs * 1000, note }
+          log(`emote: ${name} ${secs}s${note ? ` (${note})` : ''}`)
+          return `表情切成 ${name}，保持 ${secs} 秒`
+        },
+      }),
+    'ivangelion: 情绪工具',
+  )
+
 
   if (process.platform !== 'win32') {
     warn('只在 Windows 上跑（WPF + PowerShell 5.1），已跳过')
@@ -591,6 +637,35 @@ export function apply(ctx, config = {}) {
     'ivan-pet-desktop: 日常活动状态',
   )
 
+  // 情绪旁路：命令行和别的东西（日常活动、外部脚本）推情绪用，和 ivan_emote 同一份状态
+  ctx.effect(
+    () =>
+      ctx.webServer.register({
+        kind: 'exact',
+        path: '/ivan-pet/emote',
+        handler: (req, res) => {
+          const q = new URL(req.url || '/', 'http://localhost').searchParams
+          const name = String(q.get('name') || '').trim()
+          const secs = Math.max(3, Math.min(300, Number(q.get('seconds')) || 25))
+          if (name) {
+            emotion = { name, until: Date.now() + secs * 1000, note: 'http' }
+            log(`emote(http): ${name} ${secs}s`)
+          }
+          res.writeHead(200, {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+          })
+          res.end(
+            JSON.stringify({
+              ok: Boolean(name),
+              emotion: emotion.until > Date.now() && emotion.name ? { name: emotion.name, until: emotion.until } : null,
+            }),
+          )
+        },
+      }),
+    'ivan-pet-desktop: 情绪接口',
+  )
+
   ctx.effect(
     () =>
       ctx.webServer.register({
@@ -608,6 +683,11 @@ export function apply(ctx, config = {}) {
               sessionId: current.sessionId ?? null,
               serverNow: Date.now(),
               proactive: peekOrTake(req),
+              // 没过期的情绪才给窗口，过期的当作没有，免得重启后糊一张旧脸
+              emotion:
+                emotion.until > Date.now() && emotion.name
+                  ? { name: emotion.name, until: emotion.until, note: emotion.note }
+                  : null,
             }),
           )
         },

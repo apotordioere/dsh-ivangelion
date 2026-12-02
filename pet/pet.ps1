@@ -80,6 +80,9 @@ $script:LastSaid = ''
 $script:PeekMiss = 0
 $script:BlinkUntil = [DateTime]::MinValue
 $script:NextBlink = [DateTime]::Now.AddSeconds(4)
+# 宿主那边「我现在是什么情绪」——aloft 工具 ivan_emote 写的，轮询时带下来
+$script:EmotionName = ''
+$script:EmotionUntil = [DateTime]::MinValue
 $script:ExprUntil = [DateTime]::MinValue
 $script:ExprName = 'laugh'
 $script:NextExpr = [DateTime]::Now.AddSeconds(10)
@@ -242,6 +245,22 @@ $script:OutfitActionAliases = @{
   suit = @{ pose_stretch = 'idle'; pose_wave = 'idle'; pose_lookback = 'idle'; pose_play_tail = 'idle'; expr_laugh = 'idle'; expr_shy = 'idle'; expr_sleepy = 'idle' }
   uniform = @{ pose_stretch = 'idle'; pose_wave = 'idle'; pose_lookback = 'idle'; pose_play_tail = 'idle'; expr_laugh = 'idle'; expr_shy = 'idle'; expr_sleepy = 'idle' }
 }
+# 情绪名 → 现成像素帧。没有专属帧的情绪借最接近的那张，别硬造一张不像的脸。
+function Get-EmotionFrame([string]$name) {
+  switch ($name) {
+    'happy' { return 'done' }
+    'angry' { return 'angry' }
+    'shy'   { return 'pat' }
+    'tired' { return 'sleepy' }
+    'calm'  { return 'idle' }
+    'sad'   {
+      if (Test-Path (Join-Path $script:Assets 'pixel\sad.png')) { return 'sad' }
+      return 'sleepy'
+    }
+    default { return '' }
+  }
+}
+
 function Get-ActionAlias([string]$name) {
   try {
     if ($script:OutfitActionAliases.ContainsKey($script:Outfit) -and $script:OutfitActionAliases[$script:Outfit].ContainsKey($name)) {
@@ -1095,6 +1114,21 @@ $poll.Add_Tick({
         $script:LatestState = [string]$r.state
         $script:PollFails = 0
       }
+      # 情绪：名字变了就记一笔日志；过期时间只往后延，不往回缩（免得晚到的包把表情提前掐掉）
+      if ($r -and $r.emotion -and $r.emotion.name) {
+        $em = [string]$r.emotion.name
+        $emUntil = [DateTime]::Now.AddSeconds(25)
+        try {
+          if ($r.emotion.until) {
+            $emUntil = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$r.emotion.until).LocalDateTime
+          }
+        } catch { }
+        if ($em -ne $script:EmotionName) { Write-Log "emotion: $em" }
+        if ($em -ne $script:EmotionName -or $emUntil -gt $script:EmotionUntil) {
+          $script:EmotionName = $em
+          $script:EmotionUntil = $emUntil
+        }
+      }
       # 他想说的话：先只看一眼，说完再单独取走，免得宿主那边重复说同一句
       $say = $null; $act = $null
       if ($r -and $r.proactive) {
@@ -1231,6 +1265,13 @@ $ui.Add_Tick({
         $show = 'blink'
       }
     }
+    # 情绪最后落：只在闲着或说话时盖掉状态帧。干活/出错/刚做完还是按状态走，
+    # 不然正在编译的时候脸上一直挂着笑，看着像傻。
+    if (($st -eq 'idle' -or $st -eq 'speaking') -and [DateTime]::Now -lt $script:EmotionUntil) {
+      $face = Get-EmotionFrame $script:EmotionName
+      if ($face) { $show = $face }
+    }
+
     # 贴图之外再给窗口一层低成本程序动作。特殊动作期间不重写同一变换通道，避免下一 tick 截断跳跃/抖动/压缩。
     $specialActive = ($script:SpecialStarted -and [DateTime]::Now -lt $script:SpecialUntil)
     if (-not $specialActive) {
