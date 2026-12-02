@@ -9,7 +9,7 @@
 ## 装
 
 ```sh
-dsh plugin add github:apotordioere/dsh-ivan-pet-desktop
+dsh plugin add github:apotordioere/dsh-ivangelion
 ```
 
 装完即启用（`dsh.bundle.patch` 会往组合里插一条 `ivangelion`）。本地开发可以直接指目录：
