@@ -205,13 +205,33 @@ function writeQueue(arr) {
   }
 }
 
+export function formatProactiveMessage(decision) {
+  if (!decision || typeof decision !== 'object') return null
+  const clean = value => Array.from(String(value ?? '').replace(/[\r\n\t\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 36).join('')
+  const title = clean(decision.content?.title)
+  switch (decision.type) {
+    case 'reminder': return title ? `哥，我还记着你提过「${title}」。这件事还需要我继续帮你留意吗？` : '哥，我记着有件重要的事。它还需要我继续帮你留意吗？'
+    case 'miss_you': return '哥，好一阵子没在 Ivangelion 里留下新的记忆了。最近还好吗？不急着回，我就是想起这件事来问一句。'
+    case 'personality_change': return '哥，我最近在调整自己的表达方式。你觉得我哪一点更接近你期待的样子，或者还差在哪儿？'
+    case 'curiosity_chat': return title ? `哥，之前聊到「${title}」我还记着。后来你是怎么想的？` : '哥，前面有件事我还想接着听你说。你有空再讲就好。'
+    default: return null
+  }
+}
+
 /** 把一条主动消息排进队列，等桌宠来取 */
-export function enqueueProactiveMessage(text) {
+export function enqueueProactiveMessage(payload) {
+  const text = typeof payload === 'string' ? payload : formatProactiveMessage(payload)
   if (!text) return false
   const q = readQueue()
   q.push({ text: String(text), at: new Date().toISOString() })
   writeQueue(q)
   return true
+}
+
+/** 桌宠轮询时查看队首；隐藏或忙碌时不消费 */
+export function peekProactiveMessage() {
+  const first = readQueue()[0]
+  return typeof first === 'string' ? first : first?.text ?? null
 }
 
 /** 桌宠轮询时取走最早的一条（取走即删除） */

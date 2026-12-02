@@ -86,6 +86,8 @@ idle.png  blink.png  thinking.png  coding.png  done.png  error.png  pat.png  iva
 
 ```
 DSH 宿主 ──apply()──> spawn powershell.exe -File pet/pet.ps1 -Assets pet/assets
+
+桌宠形象全部来自 `pet/assets/pixel/`：一张 4×2 的像素动作表切出来的八帧（idle / blink / thinking / coding / done / error / pat / sleepy），用最近邻放大，不掺任何旧手绘素材。切图脚本是 `pet/slice_sheet.py`，重新出图时按「母本 → 动作表 → 切帧」这条链跑。
                               │
                               ├─ WPF 透明置顶窗（DispatcherTimer 轮询 /ivan-pet/state）
                               ├─ 拖拽线程（8ms，Win32 SetWindowPos，读 Cursor.Position）
@@ -123,7 +125,7 @@ DSH 宿主 ──apply()──> spawn powershell.exe -File pet/pet.ps1 -Assets p
 - `traits`：性格特质（数组，最多 6 条，每条有 `text` / `at` / `source`）
 - `history`：演化历史
 
-首次启动时会从旧的 `~/.dsh/whale-persona/config.json` 迁移；找不到就用默认 v1 人设初始化。
+首次启动时会从旧的 `~/.dsh/whale-persona/config.json` 迁移；找不到就用内置的 v2 人设（红蓝黑三层、情绪承接与连续记忆）初始化。人设细节见 [PERSONA_V2.md](PERSONA_V2.md)。
 
 ### 人设演化
 

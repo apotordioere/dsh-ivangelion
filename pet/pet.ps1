@@ -145,7 +145,8 @@ $grid.Background = [System.Windows.Media.Brushes]::Transparent
 
 $img = New-Object System.Windows.Controls.Image
 $img.Stretch = [System.Windows.Media.Stretch]::Uniform
-[System.Windows.Media.RenderOptions]::SetBitmapScalingMode($img, [System.Windows.Media.BitmapScalingMode]::HighQuality)
+# 像素素材必须用最近邻放大，任何平滑都会把方块糊成毛边。
+[System.Windows.Media.RenderOptions]::SetBitmapScalingMode($img, [System.Windows.Media.BitmapScalingMode]::NearestNeighbor)
 $img.RenderTransformOrigin = New-Object System.Windows.Point(0.5, 1)
 
 $scale = New-Object System.Windows.Media.ScaleTransform(1, 1)
@@ -228,24 +229,42 @@ function Get-ActionAlias([string]$name) {
   } catch { }
   return $name
 }
+# 像素帧是第一形象来源：只查 assets/pixel2，绝不回落到旧手绘素材，
+# 否则同一只桌宠会混出两套画风。
+# 旧的手绘动作名不再有专属 PNG，全部就近映射到八帧像素动作上。
+$script:BaseActionAliases = @{
+  expr_sleepy = 'sleepy'
+  expr_laugh = 'done'
+  expr_shy = 'pat'
+  expr_angry = 'error'
+  pose_wave = 'pat'
+  pose_stretch = 'done'
+  pose_lookback = 'thinking'
+  pose_play_tail = 'pat'
+}
 function Get-Sprite([string]$name) {
   $key = "$($script:Outfit)/$name"
   if (-not $script:Cache.ContainsKey($key)) {
+    $pixelRoot = Join-Path $script:Assets 'pixel'
     $path = $null
     if ($script:Outfit -eq 'default') {
-      $path = Join-Path $script:Assets "$name.png"
+      $path = Join-Path $pixelRoot "$name.png"
+      if (-not (Test-Path $path) -and $script:BaseActionAliases.ContainsKey($name)) {
+        $aliasFile = "$([string]$script:BaseActionAliases[$name]).png"
+        $path = Join-Path $pixelRoot $aliasFile
+      }
     } else {
-      $outfitDir = Join-Path $script:Assets (Join-Path 'outfits' $script:Outfit)
+      $outfitDir = Join-Path $pixelRoot (Join-Path 'outfits' $script:Outfit)
       $path = Join-Path $outfitDir "$name.png"
       if (-not (Test-Path $path)) {
         $alias = Get-ActionAlias $name
         if ($alias -ne $name) { $path = Join-Path $outfitDir "$alias.png" }
       }
-      # 普通状态优先回落到该服装自己的 idle，保持衣服一致；只有缺整套服装时才用默认 idle。
+      # 普通状态优先回落到该服装自己的 idle，保持衣服一致；缺整套服装才用默认像素帧。
       if (-not (Test-Path $path)) { $path = Join-Path $outfitDir 'idle.png' }
-      if (-not (Test-Path $path)) { $path = Join-Path $script:Assets "$name.png" }
+      if (-not (Test-Path $path)) { $path = Join-Path $pixelRoot "$name.png" }
     }
-    if (-not (Test-Path $path)) { $path = Join-Path $script:Assets 'idle.png' }
+    if (-not (Test-Path $path)) { $path = Join-Path $pixelRoot 'idle.png' }
     $bmp = New-Object System.Windows.Media.Imaging.BitmapImage
     $bmp.BeginInit()
     $bmp.UriSource = New-Object System.Uri($path)
@@ -1194,8 +1213,9 @@ $trayMenu.Items.Add($miRefresh) | Out-Null
 
 $miOutfit = New-Object System.Windows.Forms.ToolStripMenuItem
 $miOutfit.Text = '换衣服'
-$script:OutfitTable = @(
-  @{ id = 'default'; label = '日常（默认）' },
+# 只列真正有像素帧的衣服：整套素材不存在时不要挂一个点了没反应的菜单项。
+$script:OutfitTable = @(@{ id = 'default'; label = '日常（默认）' })
+$script:OutfitCandidates = @(
   @{ id = 'pajama';  label = '睡衣' },
   @{ id = 'winter';  label = '冬装' },
   @{ id = 'uniform'; label = '学院' },
@@ -1204,6 +1224,10 @@ $script:OutfitTable = @(
   @{ id = 'street';  label = '街头' },
   @{ id = 'suit';    label = '西装' }
 )
+foreach ($candidate in $script:OutfitCandidates) {
+  $idlePath = Join-Path $script:Assets (Join-Path 'pixel' (Join-Path 'outfits' (Join-Path ([string]$candidate.id) 'idle.png')))
+  if (Test-Path $idlePath) { $script:OutfitTable += $candidate }
+}
 $script:OutfitItems = @{}
 foreach ($entry in $script:OutfitTable) {
   $miOne = New-Object System.Windows.Forms.ToolStripMenuItem
