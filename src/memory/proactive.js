@@ -4,7 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
+import { STATE_DIR } from '../state-dir.js'
 import { getDatabase } from './db.js'
 import { listMemories } from './crud.js'
 import { getPersonalityTraits } from './personality.js'
@@ -182,7 +182,7 @@ export function getProactiveStats() {
   }
 }
 
-const QUEUE_DIR = join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'ivangelion')
+const QUEUE_DIR = STATE_DIR
 const QUEUE_FILE = join(QUEUE_DIR, 'proactive-queue.json')
 
 function readQueue() {

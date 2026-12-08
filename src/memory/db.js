@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { DEFAULT_TRAITS } from './types.js'
+import { STATE_DIR } from '../state-dir.js'
 
-const DATA_DIR = join(homedir(), 'AppData', 'Roaming', 'ivangelion')
+const DATA_DIR = STATE_DIR
 const MEMORIES_FILE = join(DATA_DIR, 'memories.json')
 const RELATIONS_FILE = join(DATA_DIR, 'relations.json')
 const TRAITS_FILE = join(DATA_DIR, 'traits.json')

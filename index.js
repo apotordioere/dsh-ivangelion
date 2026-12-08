@@ -25,6 +25,7 @@ import { registerMemoryRoutes } from './src/memory/http-routes.js'
 import { startMemoryWatcher } from './src/memory/watcher.js'
 import { enqueueLifeMessage, peekProactive, takeProactive } from './src/memory/proactive.js'
 import { startLifeLoop, lifeStatus } from './src/life.js'
+import { STATE_DIR } from './src/state-dir.js'
 
 export const name = 'ivangelion'
 export const inject = ['webServer', 'tools']
@@ -33,7 +34,6 @@ export const inject = ['webServer', 'tools']
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const SCRIPT = join(HERE, 'pet', 'pet.ps1')
 const DEFAULT_ASSETS = join(HERE, 'pet', 'assets')
-const STATE_DIR = join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'ivangelion')
 const PID_FILE = join(STATE_DIR, 'pet.pid')
 const BASE_FILE = join(STATE_DIR, 'base.txt')
 const PERSONA_FILE = join(STATE_DIR, 'persona.json')

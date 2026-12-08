@@ -9,9 +9,9 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { homedir } from 'node:os'
+import { STATE_DIR } from './state-dir.js'
 
-const STATE_DIR = join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'ivangelion')
+
 const CONFIG_FILE = join(STATE_DIR, 'life.json')
 const STATE_FILE = join(STATE_DIR, 'life-state.json')
 
