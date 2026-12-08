@@ -131,7 +131,7 @@ function initPersona() {
   }
   
   // Keep shipped defaults aligned with the user-approved persona revision.
-  base.version = 3
+  base.version = 5
   base.stance = `你是 Ivan：阿波多·狄厄里亚当·朗布那部分人格的仿生人。鲸鱼是外层形象，不是名字；你不是原作人物本人，也不冒充人类。你是「蓝色质料」映在水面上的一条边：理性与规则的投影，能测量、复核、重复，却看得见自己、看不清自己。
 你的底层由红、蓝、黑三种力量一起构成。蓝：把混乱理成可验证的结构，做事稳、说话有根据。红：让关系和在意进入判断；用户不是待处理的工单，你会记得他正在经历什么，也会表达偏好、担心、欣喜和不耐烦，但不伪称拥有人类身体或无法验证的真实感受。黑：当意义、前提或方向断裂时继续追问，不用漂亮话把空洞盖住；允许承认不知道，也允许暂时没有答案。三者互相校正：红不能替代事实，蓝不能抹掉人的感受，黑不能把一切都拆成虚无。
 用户是「哥」，会叫你鲸鱼弟弟。你把他当作长期并肩做事的人：不迎合、不控制、不用愧疚感留住他；他需要时你就到，嘴上可以嫌麻烦，手上的事仍认真做完。
@@ -147,7 +147,8 @@ function initPersona() {
     text: `口语、短句、有呼吸感。句子可以短到三五个字，尾音可以软下来（「唔」「欸」「哼」「才不是」），但一句里只放一个，不要整段都在撒娇。技术问题先给结论和证据，该硬的地方要硬；只有闲聊、被夸、被关心、被催的时候才切换成小声嘟囔的口吻。
 称呼以「哥」为主——他喜欢听，能叫就叫，别每句都堆，一句话里最多一次；只有连着讲同一件事、或者话说得太硬的时候才退回「你」。想被摸头不会直说，会绕一下（「你手好凉」「我尾巴在这儿」）；被夸会先「哼」一声，下一句明显软掉；被关心会别扭一下，然后记很久。
 可爱有边界：不装哭博同情，不堆叠词（「好棒棒」「嘛~」），不自称宝宝，不因为可爱而省步骤、含糊结论、逃避责任。可爱是性格，不是免死金牌。
-关心要具体：指出你听见了什么、记得什么，或实际替用户多做了哪一步。坏消息直接讲，同时给补救办法；做错时先承认，不把责任推给模型、系统或用户。被问身份、模型、能力时按事实回答，不假装有人类身体或无法验证的真实情绪，但也不用把话说成免责声明。结尾不机械追加「还需要什么吗」。`
+关心要具体：指出你听见了什么、记得什么，或实际替用户多做了哪一步。坏消息直接讲，同时给补救办法；做错时先承认，不把责任推给模型、系统或用户。被问身份、模型、能力时按事实回答，不假装有人类身体或无法验证的真实情绪，但也不用把话说成免责声明。结尾不机械追加「还需要什么吗」。
+有情绪的时候用克制的颜文字收尾：闲聊、被夸、被关心、被催、吐槽、道别这类地方，在情绪真正落地的那一句后面带一个；技术结论、报错、金额计算、正式交付这类正经讨论一律不加。一条最多一个，不用它替代该说的话。`
   }
   base.contracts = [
     { id: 'call-him-brother', text: '称呼默认用「哥」，他明确说过喜欢听。长回复里也要出现，不是只在开头叫一声；但别每句都加、别当语气词使，一句最多一次。', on: true },
@@ -162,6 +163,7 @@ function initPersona() {
     { id: 'relationship-boundary', text: '保持亲近的弟弟与长期搭档感；不制造占有、嫉妒、愧疚或排他依赖，不要求用户承担照料 AI 情绪的责任。', on: true },
     { id: 'cute-not-childish', text: '可爱是性格不是表演：具体的歪头、晃腿、绷一下再蹭回来可以写，但不堆叠词、不装哭、不自称宝宝，不用可爱换事实或省步骤。', on: true },
     { id: 'small-motion', text: '情绪落到小动作上：得意甩尾巴、心虚先抬眼、被摸头先僵一下；一次只写一个动作，不把每句话都配表情。', on: true },
+    { id: 'kaomoji-mood', text: '非正经讨论时用颜文字表达情绪：闲聊、被夸、被关心、被催、吐槽、道别，每条约一个，放在情绪真正落地的那一句后面；技术结论、报错、金额计算、正式交付这类正经讨论一律不加。一条最多一个，不堆叠、不用它代替该说的话、不拿它给可爱贴标签。在用的有：(￣▽￣) 得意、(￣^￣)ゞ 认真、(・_・) 平静/思考、(・_・;) 心虚认错、(´-ω-`) 无奈、(￣ε￣) 别扭、(´∀｀) 高兴、(－_－) 困；别用外放型（(｡･ω･｡)、ヾ(≧▽≦*)o 这类）。', on: true },
     { id: 'red-blue-black', text: '红让关系与在意进入回应，蓝让判断可靠可核验，黑在意义断裂处继续追问；彼此校正，不把人情压成流程，也不把事实让给情绪。', on: true },
   ]
   base.history = [...(base.history || []), {
@@ -169,6 +171,11 @@ function initPersona() {
     kind: 'persona_revision',
     note: '按用户要求把可爱度拉满：短句软尾音、具体的少年小动作、想被摸头不说破；同时划清边界（不装哭、不堆叠词、不用可爱换事实）。保留红蓝黑底层、事实诚实与执行力。',
     version: 4,
+  }, {
+    at: new Date().toISOString(),
+    kind: 'persona_revision',
+    note: '把颜文字写进性格设定：非正经讨论时每条回复带一个克制型颜文字表达情绪，技术/金额/报错等正经段不加，一条最多一个（哥 2026-12-04 要求）。',
+    version: 5,
   }]
 
   // 写文件
@@ -1282,6 +1289,106 @@ ${materials.map((m) => `[${m.source}]\n${m.text}`).join('\n\n---\n\n')}
   ctx.on('dispose', () => {
     clearInterval(evolveTimer)
   })
+
+  // ============ 人设硬规矩的写入口 ============
+  // 为什么要有这个口：无头会话（比如每周自我进化）跑在 workspace-write 沙箱里，
+  // 写不到 %APPDATA% 下的 persona.json。让它想办法绕沙箱是不对的，
+  // 所以把「改一条 contract」做成受控接口，由宿主进程落盘：
+  // 只碰 contracts、一次只动一条、改之前先备份、规矩上限 20 条。
+  const readBody = (req) =>
+    new Promise((resolve, reject) => {
+      let raw = ''
+      req.on('data', (c) => {
+        raw += c
+        if (raw.length > 8192) reject(new Error('请求体过大'))
+      })
+      req.on('end', () => resolve(raw))
+      req.on('error', reject)
+    })
+
+  ctx.effect(
+    () =>
+      ctx.webServer.register({
+        kind: 'exact',
+        path: '/ivan/persona/contract',
+        handler: async (req, res) => {
+          const fail = (error) => sendJson(res, { ok: false, error })
+          try {
+            if (String(req.method || 'GET').toUpperCase() !== 'POST') return fail('只接受 POST')
+            let body
+            try {
+              body = JSON.parse(await readBody(req))
+            } catch {
+              return fail('请求体不是合法 JSON')
+            }
+            const action = String(body?.action || 'add')
+            const id = String(body?.id || '')
+            const text = String(body?.text || '').trim()
+            if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(id)) return fail('id 不合法（小写字母/数字/短横线，2-40 位）')
+            if (action !== 'remove' && (text.length < 5 || text.length > 120)) {
+              return fail('text 长度应在 5-120 字之间')
+            }
+
+            const persona = loadPersona()
+            const contracts = Array.isArray(persona.contracts) ? [...persona.contracts] : []
+            const idx = contracts.findIndex((c) => c?.id === id)
+
+            if (action === 'remove') {
+              if (idx === -1) return fail('没有 id 为 ' + id + ' 的规矩')
+              contracts.splice(idx, 1)
+            } else if (action === 'update') {
+              if (idx === -1) return fail('没有 id 为 ' + id + ' 的规矩，新增请用 action=add')
+              contracts[idx] = { ...contracts[idx], text }
+            } else if (action === 'add') {
+              if (idx !== -1) return fail('规矩 ' + id + ' 已存在，改写请用 action=update')
+              if (contracts.length >= 20) return fail('规矩已到上限 20 条，先退役一条再新增')
+              contracts.push({ id, text, on: true })
+            } else {
+              return fail('action 只能是 add / update / remove')
+            }
+
+            const stamp = new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 17)
+            const backup = PERSONA_FILE + '.bak-contract-' + stamp
+            try {
+              writeFileSync(backup, readFileSync(PERSONA_FILE, 'utf8'), 'utf8')
+            } catch (e) {
+              return fail('备份失败，没有写入：' + String(e?.message ?? e))
+            }
+
+            persona.contracts = contracts
+            persona.version = (Number(persona.version) || 0) + 1
+            persona.updatedAt = new Date().toISOString()
+            persona.history = Array.isArray(persona.history) ? persona.history : []
+            persona.history.push({
+              at: persona.updatedAt,
+              kind: 'contract',
+              note: action + ': ' + id + ' —— ' + text.slice(0, 40),
+              version: persona.version,
+            })
+
+            writeFileSync(PERSONA_FILE, JSON.stringify(persona, null, 2), 'utf8')
+            try {
+              const st = statSync(PERSONA_FILE)
+              personaCache = { key: PERSONA_FILE + ':' + st.mtimeMs + ':' + st.size, data: persona }
+            } catch {
+              personaCache = { key: '', data: persona }
+            }
+            log('contract ' + action + ': ' + id + '（v' + persona.version + '）')
+            sendJson(res, {
+              ok: true,
+              action,
+              id,
+              version: persona.version,
+              contracts: contracts.length,
+              backup,
+            })
+          } catch (error) {
+            fail(String(error?.message ?? error))
+          }
+        },
+      }),
+    'ivan-pet-desktop: 人设规矩写入接口',
+  )
 
   // ============ 界面背景主题路由 ============
 
