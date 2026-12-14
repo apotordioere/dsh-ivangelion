@@ -1,7 +1,14 @@
 /**
  * Keyword search and statistics, computed directly over the JSON store.
  */
+import { normalize } from 'node:path'
 import { getStore, persistMemories } from './db.js'
+
+export function workspaceKey(path) {
+  if (!path) return null
+  const value = normalize(path).replace(/[\\/]+$/, '')
+  return process.platform === 'win32' ? value.toLowerCase() : value
+}
 
 const toBool = v => v === true || v === 1
 
@@ -23,12 +30,15 @@ export function searchMemories({
   type = null,
   limit = 20,
   workspaceScope = null,
+  recallScope = undefined,
   occurredFrom = null,
   occurredTo = null
 } = {}) {
   const store = getStore()
-  const q = String(query || '').trim().toLowerCase()
+  const normalizeText = value => String(value ?? '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')
+  const q = normalizeText(query)
   if (!q) return []
+  const terms = [...new Set(q.split(/[\s,，、]+/u).filter(Boolean))]
 
   const from = occurredFrom ? new Date(occurredFrom).getTime() : null
   const to = occurredTo ? new Date(occurredTo).getTime() : null
@@ -39,6 +49,10 @@ export function searchMemories({
     if (toBool(m.archived) || toBool(m.forgotten)) continue
     if (type && m.type !== type) continue
     if (workspaceScope && m.workspace_scope !== workspaceScope) continue
+    if (recallScope !== undefined) {
+      if (m.agent_scope || (m.sensitivity && m.sensitivity !== 'public')) continue
+      if (m.workspace_scope && workspaceKey(m.workspace_scope) !== workspaceKey(recallScope)) continue
+    }
 
     if (from !== null || to !== null) {
       const t = new Date(m.occurred_at || m.created_at).getTime()
@@ -46,15 +60,14 @@ export function searchMemories({
       if (to !== null && t > to) continue
     }
 
-    const title = String(m.title || '').toLowerCase()
-    const content = String(m.content || '').toLowerCase()
-    const tags = parseTags(m.tags).join(' ').toLowerCase()
-
-    let score = 0
-    if (title.includes(q)) score += 100
-    if (content.includes(q)) score += 50
-    if (tags.includes(q)) score += 30
-    if (score === 0) continue
+    const title = normalizeText(m.title)
+    const content = normalizeText(m.content)
+    const tags = normalizeText(parseTags(m.tags).join(' '))
+    const weight = term => Number(title.includes(term)) * 100 + Number(content.includes(term)) * 50 + Number(tags.includes(term)) * 30
+    const scores = terms.map(weight)
+    const phrase = weight(q)
+    if (!phrase && (!scores.length || scores.some(s => !s))) continue
+    const score = phrase * 2 + scores.reduce((a, b) => a + b, 0) / Math.max(1, scores.length)
 
     scored.push({
       ...m,

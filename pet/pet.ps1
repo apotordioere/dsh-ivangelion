@@ -539,14 +539,17 @@ function Start-Breathe([switch]$KeepKey) {
 
 function Start-ActionMotion([string]$name) {
   if (-not $name) { $name = 'idle' }
-  if ($script:MotionKey -eq $name) { return }
-  $script:MotionKey = $name
-  if ($name -eq 'idle' -or $name -eq 'speaking' -or $name -eq 'coding' -or $name -eq 'thinking' -or $name -eq 'done' -or $name -eq 'error' -or $name -eq 'pat' -or $name -eq 'blink') {
+  $key = if ($name -in @('idle', 'speaking', 'blink')) { 'base' } else { $name }
+  if ($script:MotionKey -eq $key) { return }
+  $script:MotionKey = $key
+  if ($key -in @('base', 'done', 'error', 'pat')) {
     Start-Breathe -KeepKey
     return
   }
   $xTo = 0.0; $angleTo = 0.0; $dur = 0.9
-  switch -Regex ($name) {
+  switch -Exact ($name) {
+    'coding'        { $xTo = 0.65; $angleTo = 0.55; $dur = 0.24; break }
+    'thinking'      { $xTo = 0.35; $angleTo = 1.6; $dur = 1.45; break }
     'wave'          { $xTo = 4.4;  $angleTo = 2.8; $dur = 0.5; break }
     'tail_play'     { $xTo = -3.2; $angleTo = -2.4; $dur = 0.68; break }
     'reading'       { $xTo = 0.8;  $angleTo = -0.9; $dur = 1.6; break }
@@ -586,6 +589,8 @@ function Hop {
   $script:SpecialStarted = $true
   $y = New-Object System.Windows.Media.Animation.DoubleAnimation
   $y.From = 0; $y.To = -20
+  $y.EasingFunction = New-Object System.Windows.Media.Animation.QuadraticEase
+  $y.EasingFunction.EasingMode = 'EaseOut'
   $y.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(200))
   $y.AutoReverse = $true
   $y.FillBehavior = [System.Windows.Media.Animation.FillBehavior]::Stop
@@ -593,17 +598,20 @@ function Hop {
 }
 
 function Squash {
+  if ($script:SpecialKind -in @('hop','shake') -and [DateTime]::Now -lt $script:SpecialUntil) { return }
   $script:SpecialKind = 'squash'
   $script:SpecialUntil = [DateTime]::Now.AddMilliseconds(280)
   $script:SpecialStarted = $true
   $sx = New-Object System.Windows.Media.Animation.DoubleAnimation
   $sx.From = 1; $sx.To = 1.06
+  $sx.EasingFunction = New-Object System.Windows.Media.Animation.SineEase
   $sx.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(130))
   $sx.AutoReverse = $true
   $sx.FillBehavior = [System.Windows.Media.Animation.FillBehavior]::Stop
   $scale.BeginAnimation([System.Windows.Media.ScaleTransform]::ScaleXProperty, $sx)
   $sy = New-Object System.Windows.Media.Animation.DoubleAnimation
   $sy.From = 1; $sy.To = 0.94
+  $sy.EasingFunction = New-Object System.Windows.Media.Animation.SineEase
   $sy.Duration = New-Object System.Windows.Duration ([TimeSpan]::FromMilliseconds(130))
   $sy.AutoReverse = $true
   $sy.FillBehavior = [System.Windows.Media.Animation.FillBehavior]::Stop
@@ -1243,7 +1251,7 @@ $ui.Add_Tick({
         $h = [DateTime]::Now.Hour
         $pool = New-Object System.Collections.ArrayList
         [void]$pool.AddRange(@('reading', 'reading_look', 'weather', 'reading'))
-        if ($h -lt 9) { [void]$pool.AddRange(@('yawn', 'yawn', 'sleepy')) }
+        if ($h -ge 6 -and $h -lt 9) { [void]$pool.AddRange(@('yawn', 'yawn', 'sleepy')) }
         elseif ($h -ge 22 -or $h -lt 6) { [void]$pool.AddRange(@('sleepy', 'sleepy', 'yawn')) }
         else { [void]$pool.AddRange(@('stretch', 'tail_play', 'wave', 'yawn')) }
         # 闹脾气是低频事件，只在闲得久的时候冒一下
@@ -1267,7 +1275,7 @@ $ui.Add_Tick({
     }
     # 情绪最后落：只在闲着或说话时盖掉状态帧。干活/出错/刚做完还是按状态走，
     # 不然正在编译的时候脸上一直挂着笑，看着像傻。
-    if (($st -eq 'idle' -or $st -eq 'speaking') -and [DateTime]::Now -lt $script:EmotionUntil) {
+    if (($st -eq 'idle' -or $st -eq 'speaking') -and $show -ne 'pat' -and [DateTime]::Now -lt $script:EmotionUntil) {
       $face = Get-EmotionFrame $script:EmotionName
       if ($face) { $show = $face }
     }

@@ -2,7 +2,6 @@
  * Automatic memory update system
  * Monitors session activity and saves important information
  */
-import { saveMemory } from './crud.js'
 import { updatePersonalityTrait, dailyPersonalityUpdate } from './personality.js'
 import { PersonalityTrait } from './types.js'
 import { checkProactiveMessage, recordProactiveMessage, enqueueProactiveMessage } from './proactive.js'
@@ -28,44 +27,10 @@ export function startMemoryWatcher(ctx) {
     total_days: 0
   }
 
-  // 收集本轮助手说了什么，idle 时抽成记忆
-  let turnBuffer = ''
-  ctx.on('agent/assistant-stream', (event) => {
-    try {
-      const piece = event?.text ?? event?.delta ?? event?.chunk?.text ?? ''
-      if (piece) turnBuffer += piece
-      if (turnBuffer.length > 8000) turnBuffer = turnBuffer.slice(-8000)
-    } catch {
-      /* ignore */
-    }
-  })
-
-  // Listen to agent status changes
+  // Memory is written only on an explicit request through the memory tools.
   ctx.on('agent/status', (event) => {
-    try {
-      if (event?.status === 'idle' && event?.session) {
-        log(`Agent went idle in session ${event.session}`)
-        
-        // This is a good time to check if we learned anything important
-        // In a full implementation, we'd analyze the recent conversation here
-        
-        dailyActivity.user_active_days++
-
-        // 一轮结束时把这一轮抽成记忆（重复的按 type+title 合并）
-        if (turnBuffer.trim()) {
-          try {
-            for (const m of extractMemorableInfo(turnBuffer)) {
-              saveMemory(m)
-            }
-            log(`memory extracted from turn (${turnBuffer.length} chars)`)
-          } catch (err) {
-            ctx.logger?.warn?.('[ivangelion:watcher] extract failed:', err?.message || err)
-          }
-          turnBuffer = ''
-        }
-      }
-    } catch (err) {
-      ctx.logger?.error?.('[ivangelion:watcher] Error handling agent/status:', err)
+    if (event?.status === 'idle' && (event?.agent?.id || event?.session)) {
+      dailyActivity.user_active_days++
     }
   })
 
@@ -101,6 +66,7 @@ export function startMemoryWatcher(ctx) {
   })
 
   // Schedule daily personality update (23:00)
+  let dailyTimer
   const scheduleDailyUpdate = () => {
     const now = new Date()
     const target = new Date(now)
@@ -112,7 +78,7 @@ export function startMemoryWatcher(ctx) {
     
     const msUntil = target - now
     
-    setTimeout(() => {
+    dailyTimer = setTimeout(() => {
       try {
         log('Running daily personality update')
         const changes = dailyPersonalityUpdate(dailyActivity)
@@ -158,60 +124,10 @@ export function startMemoryWatcher(ctx) {
 
   // Cleanup on dispose
   ctx.on('dispose', () => {
+    clearTimeout(dailyTimer)
     clearInterval(hourlyCheck)
     log('Memory watcher stopped')
   })
 
   log('Memory watcher started')
-}
-
-/**
- * Extract memorable information from a conversation turn
- * This is a simplified heuristic-based extractor
- * A full implementation might use NLP or LLM-based extraction
- */
-export function extractMemorableInfo(conversationText) {
-  const memories = []
-  
-  // Heuristic: Look for decision-like patterns
-  const decisionPatterns = [
-    /decided to (.+)/i,
-    /chose (.+) over/i,
-    /will use (.+)/i,
-    /plan to (.+)/i
-  ]
-  
-  for (const pattern of decisionPatterns) {
-    const match = conversationText.match(pattern)
-    if (match) {
-      memories.push({
-        type: 'decision',
-        title: match[1].substring(0, 100),
-        content: match[0],
-        importance: 3
-      })
-    }
-  }
-  
-  // Heuristic: Look for preference statements
-  const preferencePatterns = [
-    /I prefer (.+)/i,
-    /I like (.+)/i,
-    /I always (.+)/i,
-    /I never (.+)/i
-  ]
-  
-  for (const pattern of preferencePatterns) {
-    const match = conversationText.match(pattern)
-    if (match) {
-      memories.push({
-        type: 'preference',
-        title: match[1].substring(0, 100),
-        content: match[0],
-        importance: 3
-      })
-    }
-  }
-  
-  return memories
 }

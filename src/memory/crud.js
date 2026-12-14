@@ -12,6 +12,8 @@ import {
   takeRelationId
 } from './db.js'
 
+import { workspaceKey } from './search.js'
+
 const toBool = v => v === true || v === 1
 
 function parseTags(tags) {
@@ -58,7 +60,10 @@ export function saveMemory({
     m => m.type === type
       && m.title === title
       && (m.sensitivity || null) === key
+      && workspaceKey(m.workspace_scope) === workspaceKey(workspaceScope)
+      && (m.agent_scope || null) === (agentScope || null)
       && !toBool(m.archived)
+      && !toBool(m.forgotten)
   )
 
   if (existing) {

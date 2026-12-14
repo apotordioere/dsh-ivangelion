@@ -11,8 +11,7 @@
  *   2. ~/.dsh/ivangelion-home 指针文件，内容一行绝对路径（换机器/换盘只改这一行）
  *   3. 老位置 %APPDATA%\ivangelion（没配过就是它，向后兼容）
  *
- * 现在的值：D:\torso\.ivangelion —— 放在工作区里，为的是让无头定时会话
- * （cwd=D:\torso，跑在 workspace-write 沙箱）能直接读写它，不必为 C 盘开权限。
+ * 机器专属路径只保存在本地指针文件中。
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'

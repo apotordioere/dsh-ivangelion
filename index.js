@@ -22,13 +22,14 @@ import { fileURLToPath } from 'node:url'
 import zlib from 'node:zlib'
 import { initializeMemorySystem } from './src/memory/init.js'
 import { registerMemoryRoutes } from './src/memory/http-routes.js'
+import { registerAgentMemoryTools } from './src/memory/agent-tools.js'
 import { startMemoryWatcher } from './src/memory/watcher.js'
 import { enqueueLifeMessage, peekProactive, takeProactive } from './src/memory/proactive.js'
 import { startLifeLoop, lifeStatus } from './src/life.js'
 import { STATE_DIR } from './src/state-dir.js'
 
 export const name = 'ivangelion'
-export const inject = ['webServer', 'tools']
+export const inject = ['sessions', 'webServer', 'tools']
 
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
@@ -295,6 +296,7 @@ export function apply(ctx, config = {}) {
 
   // Initialize memory system (database and cleanup)
   initializeMemorySystem(ctx)
+  registerAgentMemoryTools(ctx)
 
   // Register HTTP routes for memory functions and dispose them with the plugin.
   ctx.effect(() => registerMemoryRoutes(ctx), 'ivangelion-memory-routes')

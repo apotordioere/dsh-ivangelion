@@ -1,6 +1,6 @@
 {
   "name": "dsh-ivangelion",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Ivangelion：Ivan 的记忆、人格、主动消息，加一只活在桌面上的像素小正太",
   "type": "module",
   "main": "./index.js",

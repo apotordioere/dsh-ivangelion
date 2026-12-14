@@ -3,7 +3,8 @@
  * Lightweight alternative to SQLite for memory storage
  */
 import { join } from 'node:path'
-import { homedir } from 'node:os'
+import { randomUUID } from 'node:crypto'
+import { renameSync, unlinkSync } from 'node:fs'
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { DEFAULT_TRAITS } from './types.js'
 import { STATE_DIR } from '../state-dir.js'
@@ -24,6 +25,8 @@ let data = {
 }
 
 let nextMemoryId = 1
+let committed = null
+let diskText = null
 let nextRelationId = 1
 let nextHistoryId = 1
 let nextProactiveId = 1
@@ -37,16 +40,21 @@ export function initDatabase() {
     mkdirSync(DATA_DIR, { recursive: true })
   }
 
-  // Load memories
-  if (existsSync(MEMORIES_FILE)) {
-    try {
-      const loaded = JSON.parse(readFileSync(MEMORIES_FILE, 'utf8'))
-      data.memories = loaded.memories || []
-      nextMemoryId = loaded.nextId || 1
-    } catch (err) {
-      console.warn('[ivangelion:db] Failed to load memories:', err.message)
-    }
+  committed = null
+  data.memories = []
+  diskText = readMemoryFile()
+  const loaded = diskText === null ? { memories: [] } : JSON.parse(diskText)
+  if (!Array.isArray(loaded?.memories)) throw new Error('Invalid memory store')
+  const ids = new Set()
+  nextMemoryId = Number.isSafeInteger(loaded.nextId) ? Math.max(1, loaded.nextId) : 1
+  for (const row of loaded.memories) {
+    const id = Number(row?.id)
+    if (!Number.isSafeInteger(id) || id < 1 || ids.has(id)) throw new Error('Invalid memory ID')
+    ids.add(id)
+    nextMemoryId = Math.max(nextMemoryId, id + 1)
   }
+  data.memories = loaded.memories
+  committed = JSON.stringify({ memories: data.memories, nextId: nextMemoryId })
 
   // Load relations
   if (existsSync(RELATIONS_FILE)) {
@@ -148,7 +156,7 @@ export function getDatabase() {
  * Close database (save all data)
  */
 export function closeDatabase() {
-  saveMemories()
+  // Every memory mutation persists synchronously. Never rewrite a stale store on close.
   saveRelations()
   saveTraits()
   saveHistory()
@@ -350,11 +358,30 @@ function executeSql(sql, params, mode) {
 /**
  * Save helpers
  */
+function readMemoryFile() {
+  try { return readFileSync(MEMORIES_FILE, 'utf8') }
+  catch (err) { if (err.code === 'ENOENT') return null; throw err }
+}
+
 function saveMemories() {
-  writeFileSync(MEMORIES_FILE, JSON.stringify({
-    memories: data.memories,
-    nextId: nextMemoryId
-  }, null, 2), 'utf8')
+  if (committed === null) {
+    data.memories = []
+    throw new Error('Memory store unavailable')
+  }
+  const tmp = `${MEMORIES_FILE}.${randomUUID()}.tmp`
+  try {
+    const text = JSON.stringify({ memories: data.memories, nextId: nextMemoryId }, null, 2)
+    writeFileSync(tmp, text, { flag: 'wx', flush: true, mode: 0o600 })
+    if (readMemoryFile() !== diskText) throw new Error('Memory store changed; reload before saving')
+    renameSync(tmp, MEMORIES_FILE)
+    committed = diskText = text
+  } catch (err) {
+    const snapshot = JSON.parse(committed)
+    data.memories = snapshot.memories
+    nextMemoryId = snapshot.nextId
+    try { unlinkSync(tmp) } catch {}
+    throw err
+  }
 }
 
 function saveRelations() {
