@@ -4,6 +4,7 @@
   [int]$Height = 282,
   [string]$Base = '',
   [string]$State = '',
+  [string]$Token = '',
   [switch]$DemoToast,
   [string]$DemoTitle = '',
   [switch]$DemoChatter
@@ -60,6 +61,31 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 
 $script:Assets = $Assets
 $script:BaseFile = Join-Path $script:StateDir 'base.txt'
+$script:TokenFile = Join-Path $script:StateDir 'pet.token'
+$script:PetToken = ''
+$script:HeaderSynced = $false
+$script:http = $null
+# 宿主新版把 /ivan-pet/state、last-done、balance 改成令牌准入：
+# 带上状态目录里那枚 token 就行，不用把接口重新放开成匿名。
+function Get-PetHeader {
+  # 宿主传进来的令牌优先（文件可能没写成功），文件只作兜底
+  if ($Token -and $script:PetToken -ne $Token) { $script:PetToken = $Token }
+  if (-not $script:PetToken) {
+    try {
+      $t = [IO.File]::ReadAllText($script:TokenFile).Trim()
+      if ($t) { $script:PetToken = $t }
+    } catch { }
+  }
+  if ($script:PetToken -and -not $script:HeaderSynced -and $script:http) {
+    try {
+      $script:http.DefaultRequestHeaders.Remove('X-Ivan-Token') | Out-Null
+      [void]$script:http.DefaultRequestHeaders.TryAddWithoutValidation('X-Ivan-Token', $script:PetToken)
+      $script:HeaderSynced = $true
+    } catch { }
+  }
+  if ($script:PetToken) { return @{ 'X-Ivan-Token' = $script:PetToken } }
+  return @{}
+}
 $script:Base = $null
 $script:PollFails = 0
 if ($Base) { $script:Base = $Base.TrimEnd('/') }
@@ -128,7 +154,7 @@ function Find-Base {
   } catch { }
   foreach ($p in ($ports + @(56602, 52046, 50486))) {
     try {
-      $r = Invoke-RestMethod -Uri "http://127.0.0.1:$p/ivan-pet/state" -TimeoutSec 1 -ErrorAction Stop
+      $r = Invoke-RestMethod -Uri "http://127.0.0.1:$p/ivan-pet/state" -Headers (Get-PetHeader) -TimeoutSec 1 -ErrorAction Stop
       if ($r -and $r.state) { return "http://127.0.0.1:$p" }
     } catch { }
   }
@@ -757,7 +783,7 @@ function Get-LastDoneTitle {
   if ($DemoTitle) { return $DemoTitle }
   if (-not $script:Base) { return $null }
   try {
-    $r = Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/last-done" -TimeoutSec 1 -ErrorAction Stop
+    $r = Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/last-done" -Headers (Get-PetHeader) -TimeoutSec 1 -ErrorAction Stop
     if ($r -and $r.ok -and $r.title) { return [string]$r.title }
   } catch { }
   return $null
@@ -881,8 +907,10 @@ public class Win32Focus {
 Add-Type -AssemblyName System.Net.Http | Out-Null
 $script:http = New-Object System.Net.Http.HttpClient
 $script:http.Timeout = [TimeSpan]::FromSeconds(20)
+[void](Get-PetHeader)
 $script:balTask = $null
 $script:balAt = [DateTime]::MinValue
+$script:BalLogged = ''
 
 $balPanel = New-Object System.Windows.Controls.Border
 $balPanel.CornerRadius = New-Object System.Windows.CornerRadius 8
@@ -946,6 +974,12 @@ function Show-Balance($obj) {
     }
     if ($script:tray) {
       try { $script:tray.Text = "Ivan · " + $balLine1.Text + " · " + $balLine2.Text } catch { }
+    }
+    # 余额变了记一行，出问题时能看出到底读到没有
+    $snapshot = "$($balLine1.Text) / $($balLine2.Text)"
+    if ($snapshot -ne $script:BalLogged) {
+      $script:BalLogged = $snapshot
+      Write-Log "balance: $snapshot"
     }
   } catch { }
 }
@@ -1117,7 +1151,7 @@ $poll.Add_Tick({
       try { Update-Balance $false } catch { }
     }
     try {
-      $r = Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state?visible=0" -TimeoutSec 1
+      $r = Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state?visible=0" -Headers (Get-PetHeader) -TimeoutSec 1
       if ($r -and $r.state) {
         $script:LatestState = [string]$r.state
         $script:PollFails = 0
@@ -1152,13 +1186,13 @@ $poll.Add_Tick({
           $script:ActivityUntil = [DateTime]::Now.AddSeconds(9)
           $script:NextActivity = [DateTime]::Now.AddSeconds(34)
         }
-        try { Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state" -TimeoutSec 1 | Out-Null } catch { }
+        try { Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state" -Headers (Get-PetHeader) -TimeoutSec 1 | Out-Null } catch { }
       } elseif ($say) {
         # 已经说过了；宿主没被收走就补一次
         $script:PeekMiss++
         if ($script:PeekMiss -gt 2) {
           $script:PeekMiss = 0
-          try { Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state" -TimeoutSec 1 | Out-Null } catch { }
+          try { Invoke-RestMethod -Uri "$($script:Base)/ivan-pet/state" -Headers (Get-PetHeader) -TimeoutSec 1 | Out-Null } catch { }
         }
       } else {
         $script:PeekMiss = 0

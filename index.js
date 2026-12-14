@@ -27,6 +27,7 @@ import { startMemoryWatcher } from './src/memory/watcher.js'
 import { enqueueLifeMessage, peekProactive, takeProactive } from './src/memory/proactive.js'
 import { startLifeLoop, lifeStatus } from './src/life.js'
 import { STATE_DIR } from './src/state-dir.js'
+import { ensurePetToken, petAuth } from './src/pet-token.js'
 
 export const name = 'ivangelion'
 export const inject = ['sessions', 'webServer', 'tools']
@@ -37,6 +38,8 @@ const SCRIPT = join(HERE, 'pet', 'pet.ps1')
 const DEFAULT_ASSETS = join(HERE, 'pet', 'assets')
 const PID_FILE = join(STATE_DIR, 'pet.pid')
 const BASE_FILE = join(STATE_DIR, 'base.txt')
+// 桌宠通道令牌：路由鉴权与拉起桌宠时都用同一枚
+let PET_TOKEN = ''
 const PERSONA_FILE = join(STATE_DIR, 'persona.json')
 const CRED_PATH = join(homedir(), '.dsh', '.credentials.yaml')
 const OLD_PERSONA = join(homedir(), '.dsh', 'whale-persona', 'config.json')
@@ -298,6 +301,15 @@ export function apply(ctx, config = {}) {
   initializeMemorySystem(ctx)
   registerAgentMemoryTools(ctx)
 
+  // 桌宠专用接口的令牌，尽早准备好：写不进磁盘也要在日志里留下原因
+  try {
+    const prepared = ensurePetToken()
+    PET_TOKEN = prepared.token
+    if (prepared.error) warn(`桌宠令牌落盘失败：${prepared.error.message}（本次用内存里的值）`)
+  } catch (error) {
+    warn(`桌宠令牌初始化失败：${error?.message ?? error}`)
+  }
+
   // Register HTTP routes for memory functions and dispose them with the plugin.
   ctx.effect(() => registerMemoryRoutes(ctx), 'ivangelion-memory-routes')
 
@@ -414,7 +426,7 @@ export function apply(ctx, config = {}) {
       spawnLockTimer = null
     }, 3000)
 
-    const args = [
+  const args = [
       '-NoProfile',
       '-STA',
       '-ExecutionPolicy', 'Bypass',
@@ -423,6 +435,7 @@ export function apply(ctx, config = {}) {
       '-Assets', assets,
       '-State', STATE_DIR,
       ...(origin ? ['-Base', origin] : []),
+      ...(PET_TOKEN ? ['-Token', PET_TOKEN] : []),
       ...extra,
     ]
     const child = spawn('powershell.exe', args, {
@@ -681,6 +694,7 @@ export function apply(ctx, config = {}) {
       ctx.webServer.register({
         kind: 'exact',
         path: STATE_ROUTE,
+        auth: petAuth,
         handler: (req, res) => {
           res.writeHead(200, {
             'content-type': 'application/json; charset=utf-8',
@@ -778,6 +792,7 @@ export function apply(ctx, config = {}) {
       ctx.webServer.register({
         kind: 'exact',
         path: LAST_DONE_ROUTE,
+        auth: petAuth,
         handler: (req, res) => {
           if (!lastDone) return sendJson(res, { ok: false })
           let title = null
@@ -1030,6 +1045,7 @@ export function apply(ctx, config = {}) {
       ctx.webServer.register({
         kind: 'exact',
         path: BALANCE_ROUTE,
+        auth: petAuth,
         handler: async (req, res) => {
           try {
             const force = String(req.url ?? '').includes('force=1')
