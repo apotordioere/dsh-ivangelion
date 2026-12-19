@@ -799,6 +799,34 @@ function Show-Say([string]$text, [int]$seconds = 11) {
   $script:SayUntil = [DateTime]::Now.AddSeconds($seconds)
 }
 
+# 翻开 Ivan 自己的记忆册：用本机默认浏览器打开只有桌宠令牌才能看的那一页
+function Open-MindBook {
+  try {
+    $b = $script:Base
+    if (-not $b) {
+      try {
+        if (Test-Path $script:BaseFile) {
+          $cand = (Get-Content $script:BaseFile -Raw -ErrorAction SilentlyContinue)
+          if ($cand) { $b = $cand.Trim([char]0xFEFF, [char]32, [char]13, [char]10, [char]9) }
+        }
+      } catch { }
+    }
+    if (-not $b) {
+      try { Show-Say '还没连上 DSH，等一会儿再翻。' 5 } catch { }
+      return
+    }
+    $null = Get-PetHeader
+    if (-not $script:PetToken) {
+      try { Show-Say '令牌还没准备好，翻不开。' 5 } catch { }
+      return
+    }
+    $tok = [Uri]::EscapeDataString([string]$script:PetToken)
+    Start-Process "$($b.TrimEnd('/'))/ivan-mind/book?token=$tok"
+  } catch {
+    try { Show-Say '记忆册暂时翻不开…' 5 } catch { }
+  }
+}
+
 function Show-Bubble-TaskDone {
   $line = $script:doneLines | Get-Random
   $name = Get-LastDoneTitle
@@ -1197,6 +1225,18 @@ $poll.Add_Tick({
       } else {
         $script:PeekMiss = 0
       }
+      # 每日记忆：整理完的“今天”，等桌宠空着且没有别的气泡时，用自己的口吻说给哥听；说出口才确认收走
+      if (-not $toast.IsVisible -and ($script:LatestState -eq 'idle' -or $script:LatestState -eq 'speaking')) {
+        try {
+          $mn = Invoke-RestMethod -Uri "$($script:Base)/ivan-mind/notice" -Headers (Get-PetHeader) -TimeoutSec 1 -ErrorAction Stop
+          if ($mn -and $mn.notice -and $mn.notice.text) {
+            $nid = [string]$mn.notice.id
+            $ntext = [string]$mn.notice.text
+            Show-Say $ntext 12
+            try { Invoke-RestMethod -Uri "$($script:Base)/ivan-mind/notice?ack=$([Uri]::EscapeDataString($nid))" -Headers (Get-PetHeader) -TimeoutSec 1 -ErrorAction Stop | Out-Null } catch { }
+          }
+        } catch { }
+      }
     } catch {
       # 单次超时（宿主正忙）就把 base 清掉会漏掉 done 那一帧，所以连续失败才重连
       $script:PollFails = $script:PollFails + 1
@@ -1396,6 +1436,10 @@ $miSay = New-Object System.Windows.Forms.ToolStripMenuItem
 $miSay.Text = '让他说句话'
 $trayMenu.Items.Add($miSay) | Out-Null
 
+$miMind = New-Object System.Windows.Forms.ToolStripMenuItem
+$miMind.Text = '我的记忆册…'
+$trayMenu.Items.Add($miMind) | Out-Null
+
 $miChatter = New-Object System.Windows.Forms.ToolStripMenuItem
 $miChatter.Text = '碎碎念：开'
 $trayMenu.Items.Add($miChatter) | Out-Null
@@ -1473,6 +1517,7 @@ function Sync-OutfitMenu {
 }
 
 $miSay.Add_Click({ try { Show-Chatter } catch { } })
+$miMind.Add_Click({ try { Open-MindBook } catch { } })
 $miChatter.Add_Click({
     try {
       $script:ChatterOn = -not $script:ChatterOn
